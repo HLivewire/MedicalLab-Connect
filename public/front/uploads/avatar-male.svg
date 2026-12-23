@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+  <defs>
+    <radialGradient id="pmBg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#F7FAFF"/>
+      <stop offset="68%" stop-color="#E7EFFC"/>
+      <stop offset="100%" stop-color="#D6E4FA"/>
+    </radialGradient>
+    <linearGradient id="pmSil" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E3156"/>
+      <stop offset="100%" stop-color="#0B162C"/>
+    </linearGradient>
+    <clipPath id="pmClip">
+      <circle cx="160" cy="160" r="160"/>
+    </clipPath>
+  </defs>
+  <rect width="320" height="320" fill="url(#pmBg)"/>
+  <g clip-path="url(#pmClip)" fill="url(#pmSil)">
+    <path d="M160 72c-25 0-40 15-40 41v9c-4 1-6 5-6 10 0 6 3 12 7 13 3 14 10 24 19 29v12c-15 7-44 16-58 28-11 9-17 22-20 39l-5 67h206l-5-67c-3-17-9-30-20-39-14-12-43-21-58-28v-12c9-5 16-15 19-29 4-1 7-7 7-13 0-5-2-9-6-10v-9c0-26-15-41-40-41z"/>
+  </g>
+</svg>
