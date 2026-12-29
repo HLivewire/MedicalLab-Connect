@@ -5,10 +5,10 @@ namespace App\Livewire\Professional;
 use App\Enums\AvailabilityStatus;
 use App\Enums\LabCadre;
 use App\Models\District;
-use App\Models\Region;
 use App\Models\Skill;
-use App\Models\Specialization;
+use App\Support\CachedTaxonomy;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -127,8 +127,6 @@ class ProfileManager extends Component
         ]);
 
         $user = auth()->user();
-        $user->update(['name' => $this->name, 'phone' => $this->phone]);
-
         $profile = $user->professionalProfile()->firstOrFail();
         $photoPath = $profile->profile_photo_path;
 
@@ -143,23 +141,27 @@ class ProfileManager extends Component
             $photoPath = 'uploads/avatars/'.$filename;
         }
 
-        $profile->update([
-            'gender' => $this->gender,
-            'cadre' => $this->cadre,
-            'headline' => $this->headline,
-            'bio' => $this->bio,
-            'years_of_experience' => $this->years_of_experience,
-            'highest_qualification' => $this->highest_qualification,
-            'region_id' => $this->region_id,
-            'district_id' => $this->district_id,
-            'availability_status' => $this->availability_status,
-            'linkedin_url' => $this->linkedin_url,
-            'is_public' => $this->is_public,
-            'profile_photo_path' => $photoPath,
-        ]);
+        DB::transaction(function () use ($user, $profile, $photoPath): void {
+            $user->update(['name' => $this->name, 'phone' => $this->phone]);
 
-        $profile->specializations()->sync($this->selectedSpecializations);
-        $profile->skills()->sync($this->selectedSkills);
+            $profile->update([
+                'gender' => $this->gender,
+                'cadre' => $this->cadre,
+                'headline' => $this->headline,
+                'bio' => $this->bio,
+                'years_of_experience' => $this->years_of_experience,
+                'highest_qualification' => $this->highest_qualification,
+                'region_id' => $this->region_id,
+                'district_id' => $this->district_id,
+                'availability_status' => $this->availability_status,
+                'linkedin_url' => $this->linkedin_url,
+                'is_public' => $this->is_public,
+                'profile_photo_path' => $photoPath,
+            ]);
+
+            $profile->specializations()->sync($this->selectedSpecializations);
+            $profile->skills()->sync($this->selectedSkills);
+        });
 
         $this->photo = null;
         $this->hasCustomPhoto = filled($photoPath);
@@ -170,10 +172,10 @@ class ProfileManager extends Component
 
     public function render(): View
     {
-        $regions = Region::orderBy('name')->get();
-        $districts = $this->region_id ? District::where('region_id', $this->region_id)->orderBy('name')->get() : collect();
-        $specializations = Specialization::orderBy('name')->get();
-        $skills = Skill::orderBy('name')->get();
+        $regions = CachedTaxonomy::regions();
+        $districts = $this->region_id ? District::select(['id', 'name'])->where('region_id', $this->region_id)->orderBy('name')->get() : collect();
+        $specializations = CachedTaxonomy::specializations();
+        $skills = Skill::select(['id', 'name'])->orderBy('name')->get();
 
         return view('livewire.professional.profile-manager', compact('regions', 'districts', 'specializations', 'skills'));
     }

@@ -84,6 +84,10 @@
             <h4>Professional Licence Health</h4>
             <p class="sub-t">Breakdown of Active, Pending Verification, Expired, and Rejected licences</p>
             <div id="clcLicenseDonut" style="margin-top:14px"></div>
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:6px;">
+                <div class="lg-row"><i style="background:var(--pri)"></i>Expired · New Licence Submitted<span><span class="bdg ok">{{ $kpis['renewal_submitted'] }}</span></span></div>
+                <div class="lg-row"><i style="background:var(--red)"></i>Expired · Renewal Not Submitted<span><span class="bdg {{ $kpis['renewal_not_submitted'] > 0 ? 'er' : 'en' }}">{{ $kpis['renewal_not_submitted'] }}</span></span></div>
+            </div>
         </div>
         <div class="card">
             <h4>Professional Verification Rate</h4>

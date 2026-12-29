@@ -49,8 +49,15 @@
                                 <td><span class="bdg {{ $doc->verification_status->badgeClass() }}">{{ $doc->verification_status->label() }}</span></td>
                                 <td style="text-align:right">
                                     <div class="act" style="justify-content:flex-end">
+                                        @if(in_array(strtolower(pathinfo($doc->file_path, PATHINFO_EXTENSION)), ['pdf', 'jpg', 'jpeg', 'png', 'webp']))
+                                            <button type="button" wire:click="previewDocument({{ $doc->id }})" class="btn sm sec">Preview</button>
+                                        @endif
                                         <a href="{{ route('documents.professional.download', $doc) }}" class="btn sm soft">Download</a>
-                                        <button wire:click="deleteDocument({{ $doc->id }})" wire:confirm="Delete this document?" class="btn sm dng">Delete</button>
+                                        <button type="button"
+                                                @click="clcConfirm($wire, 'deleteDocument', [{{ $doc->id }}], { title: 'Delete document?', text: 'Are you sure you want to delete {{ addslashes($doc->title) }}?', confirmText: 'Yes, delete' })"
+                                                class="btn sm dng">
+                                            Delete
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -62,4 +69,11 @@
             </div>
         </div>
     </div>
+
+    <x-document-preview-modal
+        :url="$previewUrl"
+        :download-url="$previewDownloadUrl"
+        :title="$previewTitle"
+        :is-image="$previewIsImage"
+    />
 </div>

@@ -4,24 +4,41 @@ namespace Tests\Feature;
 
 use App\Enums\AccountStatus;
 use App\Enums\ApplicationStatus;
+use App\Enums\AvailabilityStatus;
+use App\Enums\ComplaintStatus;
 use App\Enums\DocumentType;
 use App\Enums\EmploymentType;
 use App\Enums\InstitutionType;
 use App\Enums\JobApprovalStatus;
 use App\Enums\JobStatus;
+use App\Enums\LabCadre;
 use App\Enums\LicenseStatus;
 use App\Enums\UserRole;
 use App\Enums\VerificationStatus;
+use App\Livewire\Admin\ComplaintManager;
 use App\Livewire\Admin\InstitutionVerification;
 use App\Livewire\Admin\JobModeration;
 use App\Livewire\Admin\LicenseVerification;
+use App\Livewire\Admin\SecurityMonitor;
+use App\Livewire\Admin\UserRoleManager;
 use App\Livewire\Auth\RegisterFlow;
 use App\Livewire\Auth\SignInDrawer;
 use App\Livewire\Employer\ApplicationPipeline;
+use App\Livewire\Employer\Dashboard as EmployerDashboard;
+use App\Livewire\Employer\InstitutionProfile;
+use App\Livewire\Employer\TalentSearch;
+use App\Livewire\Employer\VacancyManager;
 use App\Livewire\Front\HomeVacancies;
 use App\Livewire\Front\JobShow;
+use App\Livewire\Professional\CredentialsManager;
+use App\Livewire\Professional\Dashboard as ProfessionalDashboard;
+use App\Livewire\Professional\DocumentsManager;
+use App\Livewire\Professional\MyApplications;
+use App\Mail\AccountVerificationDecisionMail;
+use App\Mail\ComplaintResponseMail;
 use App\Mail\PasswordResetCodeMail;
 use App\Mail\VerificationCodeMail;
+use App\Models\Complaint;
 use App\Models\EmailVerificationCode;
 use App\Models\Institution;
 use App\Models\JobApplication;
@@ -36,11 +53,13 @@ use App\Notifications\ApplicationStatusChangedNotification;
 use App\Notifications\JobApplicationReceivedNotification;
 use App\Notifications\LicenseExpiryReminderNotification;
 use App\Notifications\VerificationStatusNotification;
+use App\Services\LoginThrottleService;
 use Database\Seeders\LabTaxonomiesSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\TanzaniaLocationsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -676,6 +695,407 @@ class ClinicalLabConnectTest extends TestCase
             ->assertOk()
             ->assertSee('Browse Lab Jobs')
             ->assertDontSee('Your Account is Currently Pending Approval');
+        $this->get(route('professional.profile'))->assertOk();
+    }
+
+    public function test_admin_phase_one_fixes_preview_grouping_and_role_safeguards(): void
+    {
+        Storage::fake('local');
+
+        $admin = User::factory()->admin()->create(['status' => AccountStatus::Active]);
+        $admin->assignRole('admin');
+
+        $pendingPro = User::factory()->professional()->create([
+            'name' => 'Alpha Specialist',
+            'email' => 'alpha.match@lab.tz',
+            'status' => AccountStatus::Pending,
+        ]);
+        $pendingPro->assignRole('professional');
+        $profile = ProfessionalProfile::create([
+            'user_id' => $pendingPro->id,
+            'slug' => 'alpha-specialist',
+            'highest_qualification' => 'Degree in Medical Laboratory Sciences',
+            'is_verified' => false,
+        ]);
+
+        Storage::disk('local')->put('private/licenses/test-lic.pdf', '%PDF-1.4 fake');
+        $license = ProfessionalLicense::create([
+            'professional_profile_id' => $profile->id,
+            'registration_number' => 'HLPC-PREV-100',
+            'issue_date' => now()->subMonths(2),
+            'expiry_date' => now()->addYear(),
+            'status' => LicenseStatus::PendingVerification,
+            'document_path' => 'private/licenses/test-lic.pdf',
+        ]);
+
+        $employer = User::factory()->employer()->create([
+            'name' => 'Alpha Hospital Admin',
+            'email' => 'alpha.match.emp@hosp.tz',
+            'status' => AccountStatus::Pending,
+        ]);
+        $employer->assignRole('employer');
+        $inst = Institution::create([
+            'user_id' => $employer->id,
+            'name' => 'Alpha Diagnostics Lab',
+            'slug' => 'alpha-diagnostics-lab',
+            'institution_type' => InstitutionType::PrivateLaboratory,
+            'tin_number' => '998-877-665',
+            'license_start_date' => now()->subMonth(),
+            'license_expiry_date' => now()->addYear(),
+            'contact_email' => 'alpha.match.emp@hosp.tz',
+            'verification_status' => VerificationStatus::Pending,
+        ]);
+
+        // 1. Inline preview authorized for admin and blocked for unrelated user
+        $this->actingAs($employer)
+            ->get(route('documents.license.download', ['license' => $license, 'inline' => 1]))
+            ->assertForbidden();
+
+        $this->actingAs($admin);
+        $previewResp = $this->get(route('documents.license.download', ['license' => $license, 'inline' => 1]));
+        $previewResp->assertOk();
+        $this->assertStringContainsString('inline', (string) $previewResp->headers->get('Content-Disposition'));
+
+        // 2. LicenseVerification displays qualification, dates & opens inline preview
+        Livewire::test(LicenseVerification::class)
+            ->assertSee('Degree in Medical Laboratory Sciences')
+            ->assertSee('HLPC-PREV-100')
+            ->call('previewLicense', $license->id)
+            ->assertSet('previewIsImage', false)
+            ->assertSee('Private encrypted document preview');
+
+        // 3. InstitutionVerification displays TIN number & licence dates
+        Livewire::test(InstitutionVerification::class)
+            ->assertSee('998-877-665')
+            ->assertSee('Alpha Diagnostics Lab');
+
+        // 4. UserRoleManager search + roleFilter properly grouped (does not leak employer when filtering professional)
+        Livewire::test(UserRoleManager::class)
+            ->set('search', 'alpha.match')
+            ->set('roleFilter', UserRole::Professional->value)
+            ->assertSee('Alpha Specialist')
+            ->assertDontSee('Alpha Hospital Admin');
+
+        // 5. Suspending then reactivating an unverified Pending user restores Pending (never Active bypass)
+        Livewire::test(UserRoleManager::class)
+            ->call('toggleAccountStatus', $pendingPro->id)
+            ->call('toggleAccountStatus', $pendingPro->id);
+        $this->assertSame(AccountStatus::Pending, $pendingPro->fresh()->status);
+
+        // 6. Changing user role from Professional -> Employer auto-provisions Institution (no 404 on login)
+        Livewire::test(UserRoleManager::class)
+            ->call('changeUserRole', $pendingPro->id, UserRole::Employer->value);
+        $this->assertNotNull($pendingPro->fresh()->institution);
+    }
+
+    public function test_admin_phase_two_security_monitor_and_email_notifications(): void
+    {
+        Mail::fake();
+        Notification::fake();
+
+        $admin = User::factory()->admin()->create(['status' => AccountStatus::Active]);
+        $admin->assignRole('admin');
+
+        $victim = User::factory()->professional()->create([
+            'email' => 'locked.specialist@gmail.com',
+            'password' => Hash::make('SecretPass123!'),
+            'status' => AccountStatus::Pending,
+        ]);
+        $victim->assignRole('professional');
+        $profile = ProfessionalProfile::create(['user_id' => $victim->id, 'slug' => 'locked-specialist', 'is_verified' => false]);
+        $license = ProfessionalLicense::create([
+            'professional_profile_id' => $profile->id,
+            'registration_number' => 'HLPC-MAIL-202',
+            'issue_date' => now()->subMonth(),
+            'expiry_date' => now()->addYear(),
+            'status' => LicenseStatus::PendingVerification,
+        ]);
+
+        // 1. Trigger 5 failed attempts to lock out victim
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', [
+                'email' => 'locked.specialist@gmail.com',
+                'password' => 'WrongPass',
+            ]);
+        }
+
+        $throttle = app(LoginThrottleService::class);
+        $this->assertTrue($throttle->tooManyAttempts('locked.specialist@gmail.com', '127.0.0.1'));
+
+        // Non-admin cannot access /admin/security
+        $this->actingAs($victim)->get(route('admin.security'))->assertForbidden();
+
+        // 2. Admin visits /admin/security and clears lockout with one click
+        $this->actingAs($admin);
+        $this->get(route('admin.security'))
+            ->assertOk()
+            ->assertSee('locked.specialist@gmail.com')
+            ->assertSee('Clear Lockout');
+
+        Livewire::test(SecurityMonitor::class)
+            ->call('clearLockout', 'locked.specialist@gmail.com', '127.0.0.1');
+
+        $this->assertFalse($throttle->tooManyAttempts('locked.specialist@gmail.com', '127.0.0.1'));
+
+        // 3. Admin force-logs out another user's database session
+        DB::table('sessions')->insert([
+            'id' => 'test-victim-session-123',
+            'user_id' => $victim->id,
+            'ip_address' => '196.45.10.22',
+            'user_agent' => 'Mozilla/5.0 Chrome',
+            'payload' => base64_encode('a:0:{}'),
+            'last_activity' => now()->timestamp,
+        ]);
+
+        Livewire::test(SecurityMonitor::class)
+            ->set('tab', 'sessions')
+            ->assertSee('locked.specialist@gmail.com')
+            ->call('revokeSession', 'test-victim-session-123');
+
+        $this->assertDatabaseMissing('sessions', ['id' => 'test-victim-session-123']);
+
+        // 4. Resolving a guest complaint sends ComplaintResponseMail to reporter_email
+        $guestComplaint = Complaint::create([
+            'reporter_id' => null,
+            'reporter_name' => 'Juma Guest',
+            'reporter_email' => 'juma.guest@gmail.com',
+            'subject_type' => 'general',
+            'category' => 'Account Support',
+            'title' => 'Cannot upload my certificate',
+            'description' => 'Need help uploading PDF scan.',
+            'status' => ComplaintStatus::Open,
+        ]);
+
+        Livewire::test(ComplaintManager::class)
+            ->call('openModal', $guestComplaint->id)
+            ->set('status', ComplaintStatus::Resolved->value)
+            ->set('resolution_notes', 'Please ensure the PDF file is under 5MB and try again.')
+            ->call('saveResolution');
+
+        Mail::assertSent(ComplaintResponseMail::class, function (ComplaintResponseMail $mail): bool {
+            return $mail->hasTo('juma.guest@gmail.com')
+                && $mail->statusLabel === 'Resolved'
+                && str_contains((string) $mail->resolutionNotes, 'under 5MB');
+        });
+
+        // 5. Approving specialist licence sends AccountVerificationDecisionMail
+        Livewire::test(LicenseVerification::class)->call('approveLicense', $license->id);
+
+        Mail::assertSent(AccountVerificationDecisionMail::class, function (AccountVerificationDecisionMail $mail): bool {
+            return $mail->hasTo('locked.specialist@gmail.com') && $mail->approved === true;
+        });
+    }
+
+    public function test_professional_and_employer_portal_refinements(): void
+    {
+        Storage::fake('local');
+        Notification::fake();
+
+        $region = Region::firstOrFail();
+
+        // Approved Lab Specialist
+        $proUser = User::factory()->professional()->create(['status' => AccountStatus::Active]);
+        $proUser->assignRole('professional');
+        $profile = ProfessionalProfile::create([
+            'user_id' => $proUser->id,
+            'slug' => 'refined-specialist',
+            'cadre' => LabCadre::Scientist,
+            'availability_status' => AvailabilityStatus::Available,
+            'region_id' => $region->id,
+            'is_public' => true,
+            'is_verified' => true,
+        ]);
+
+        Storage::disk('local')->put('private/professional-docs/cv-refined.pdf', '%PDF-1.4 cv');
+        $cvDoc = ProfessionalDocument::create([
+            'professional_profile_id' => $profile->id,
+            'type' => DocumentType::Cv,
+            'title' => 'Refined Specialist CV 2026',
+            'original_name' => 'cv-refined.pdf',
+            'disk' => 'local',
+            'file_path' => 'private/professional-docs/cv-refined.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 1024,
+            'verification_status' => VerificationStatus::Verified,
+        ]);
+
+        // Approved Employer with licence expiring in 20 days
+        $empUser = User::factory()->employer()->create(['status' => AccountStatus::Active]);
+        $empUser->assignRole('employer');
+        $inst = Institution::create([
+            'user_id' => $empUser->id,
+            'name' => 'Mbeya Clinical Lab',
+            'slug' => 'mbeya-clinical-lab',
+            'institution_type' => InstitutionType::PrivateLaboratory,
+            'tin_number' => '555-666-777',
+            'license_start_date' => now()->subMonths(11),
+            'license_expiry_date' => now()->addDays(20),
+            'region_id' => $region->id,
+            'address' => 'Mbeya Town',
+            'contact_email' => $empUser->email,
+            'contact_phone' => '0712345678',
+            'description' => 'Full diagnostic laboratory services in Southern Highlands.',
+            'verification_status' => VerificationStatus::Verified,
+        ]);
+
+        $rejectedVacancy = JobVacancy::create([
+            'institution_id' => $inst->id,
+            'title' => 'Senior Microbiology Scientist',
+            'slug' => 'senior-microbiology-scientist',
+            'employment_type' => EmploymentType::FullTime,
+            'region_id' => $region->id,
+            'description' => 'Manage bacteriology and PCR diagnostic workflows across benches.',
+            'requirements' => 'BSc Medical Laboratory Sciences and active HLPC licence.',
+            'application_deadline' => now()->addDays(15),
+            'approval_status' => JobApprovalStatus::Rejected,
+            'rejection_reason' => 'Please clarify shift schedule.',
+            'status' => JobStatus::Open,
+        ]);
+
+        $application = JobApplication::create([
+            'job_vacancy_id' => $rejectedVacancy->id,
+            'professional_profile_id' => $profile->id,
+            'cv_document_id' => $cvDoc->id,
+            'cover_letter' => 'I bring 6 years of ISO 15189 clinical microbiology experience.',
+            'employer_notes' => 'Strong bench skills — invite for panel interview.',
+            'status' => ApplicationStatus::Shortlisted,
+            'applied_at' => now(),
+        ]);
+
+        // 1. Lab Specialist quick availability toggle + inline CV preview + application timeline modal
+        $this->actingAs($proUser);
+        Livewire::test(ProfessionalDashboard::class)
+            ->call('setAvailability', AvailabilityStatus::OpenToOffers->value);
+        $this->assertSame(AvailabilityStatus::OpenToOffers, $profile->fresh()->availability_status);
+
+        Livewire::test(DocumentsManager::class)
+            ->call('previewDocument', $cvDoc->id)
+            ->assertSet('previewIsImage', false)
+            ->assertSee('Private encrypted document preview');
+
+        Livewire::test(MyApplications::class)
+            ->set('search', 'Mbeya')
+            ->assertSee('Senior Microbiology Scientist')
+            ->call('viewDetails', $application->id)
+            ->assertSee('ISO 15189 clinical microbiology experience')
+            ->assertSee('invite for panel interview');
+
+        // 2. Employer dashboard shows TIN & 20-day licence expiry reminder
+        $this->actingAs($empUser);
+        Livewire::test(EmployerDashboard::class)
+            ->assertSee('555-666-777')
+            ->assertSee('Operating Licence Expiry Reminder');
+
+        // 3. Employer InstitutionProfile saves updated TIN & licence dates
+        Livewire::test(InstitutionProfile::class)
+            ->set('tin_number', '888-999-111')
+            ->set('license_start_date', now()->format('Y-m-d'))
+            ->set('license_expiry_date', now()->addYear()->format('Y-m-d'))
+            ->call('saveProfile')
+            ->assertHasNoErrors();
+        $this->assertSame('888-999-111', $inst->fresh()->tin_number);
+
+        // 4. Editing a rejected vacancy automatically resubmits it as Pending
+        Livewire::test(VacancyManager::class)
+            ->call('edit', $rejectedVacancy->id)
+            ->set('description', 'Updated job description including full daytime & evening shift rotations.')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame(JobApprovalStatus::Pending, $rejectedVacancy->fresh()->approval_status);
+        $this->assertNull($rejectedVacancy->fresh()->rejection_reason);
+
+        // 5. Employer ATS pipeline previews CV inline and shows full cover letter in review modal
+        Livewire::test(ApplicationPipeline::class)
+            ->call('previewCv', $application->id)
+            ->assertSee('Private encrypted document preview')
+            ->call('openStatusModal', $application->id)
+            ->assertSee('ISO 15189 clinical microbiology experience');
+
+        // 6. Employer TalentSearch filters by Laboratory Cadre
+        Livewire::test(TalentSearch::class)
+            ->set('cadre', LabCadre::Scientist->value)
+            ->assertSee($proUser->name)
+            ->set('cadre', LabCadre::Assistant->value)
+            ->assertDontSee($proUser->name);
+    }
+
+    public function test_expired_licence_renewal_lifecycle_and_admin_submission_indicators(): void
+    {
+        Mail::fake();
+        Notification::fake();
+        Storage::fake('local');
+
+        $admin = User::factory()->admin()->create(['status' => AccountStatus::Active]);
+        $admin->assignRole('admin');
+
+        $proUser = User::factory()->professional()->create([
+            'email' => 'renew.specialist@gmail.com',
+            'status' => AccountStatus::Active,
+        ]);
+        $proUser->assignRole('professional');
+        $profile = ProfessionalProfile::create([
+            'user_id' => $proUser->id,
+            'slug' => 'renew-specialist',
+            'is_public' => true,
+            'is_verified' => true,
+        ]);
+        $oldLicense = ProfessionalLicense::create([
+            'professional_profile_id' => $profile->id,
+            'registration_number' => 'HLPC-OLD-2025',
+            'issue_date' => now()->subYear(),
+            'expiry_date' => now()->addMonths(2),
+            'status' => LicenseStatus::Active,
+        ]);
+
+        // 1. Admin marks licence as expired -> specialist notified & emailed, admin sees "New Licence Not Submitted"
+        $this->actingAs($admin);
+        Livewire::test(LicenseVerification::class)
+            ->call('markExpired', $oldLicense->id)
+            ->assertSee('New Licence Not Submitted');
+
+        Mail::assertSent(AccountVerificationDecisionMail::class, fn ($m) => $m->hasTo('renew.specialist@gmail.com') && ! $m->approved);
+        $this->get(route('admin.dashboard'))->assertOk()->assertSee('Renewal Not Submitted');
+
+        // 2. Specialist sees Expired Licence banner on dashboard, blocked from profile, ALLOWED on /professional/licenses
+        $this->actingAs($proUser->fresh());
+        $this->get(route('professional.dashboard'))
+            ->assertOk()
+            ->assertSee('Your Practising Licence Has Expired')
+            ->assertSee('Renew Practising Licence Now');
+
+        $this->get(route('professional.profile'))->assertRedirect(route('professional.dashboard'));
+        $this->get(route('professional.licenses'))
+            ->assertOk()
+            ->assertSee('Renew Practising Licence');
+
+        // 3. Specialist uploads renewed licence -> dashboard shows "New Licence Submitted", Admin sees "New Licence Submitted"
+        Livewire::test(CredentialsManager::class)
+            ->set('registration_number', 'HLPC-NEW-2026')
+            ->set('issue_date', now()->format('Y-m-d'))
+            ->set('expiry_date', now()->addYear()->format('Y-m-d'))
+            ->set('license_file', UploadedFile::fake()->create('renewed-2026.pdf', 120, 'application/pdf'))
+            ->call('submitLicense')
+            ->assertHasNoErrors();
+
+        $this->get(route('professional.dashboard'))
+            ->assertOk()
+            ->assertSee('Renewed Licence Received')
+            ->assertSee('HLPC-NEW-2026');
+
+        $newLicense = ProfessionalLicense::where('registration_number', 'HLPC-NEW-2026')->firstOrFail();
+
+        $this->actingAs($admin);
+        Livewire::test(LicenseVerification::class)
+            ->assertSee('New Licence Submitted');
+
+        // 4. Admin approves renewed licence -> Specialist regains full access to ALL features!
+        Livewire::test(LicenseVerification::class)->call('approveLicense', $newLicense->id);
+
+        $this->actingAs($proUser->fresh());
+        $this->get(route('professional.dashboard'))
+            ->assertOk()
+            ->assertSee('Browse Lab Jobs')
+            ->assertDontSee('Your Practising Licence Has Expired');
         $this->get(route('professional.profile'))->assertOk();
     }
 }

@@ -37,6 +37,27 @@ class PrivateStorageService
         return Storage::disk($disk)->download($path, $downloadName);
     }
 
+    public function inline(string $path, string $downloadName, string $disk = 'local'): StreamedResponse
+    {
+        abort_unless(Storage::disk($disk)->exists($path), 404, 'Document file not found.');
+
+        $mime = Storage::disk($disk)->mimeType($path) ?: 'application/octet-stream';
+        $safeInlineMimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
+        if (! in_array($mime, $safeInlineMimes, true)) {
+            return Storage::disk($disk)->download($path, $downloadName);
+        }
+
+        $safeName = str_replace(['"', '\\', "\r", "\n"], '', $downloadName);
+
+        return Storage::disk($disk)->response($path, $safeName, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function delete(?string $path, string $disk = 'local'): void
     {
         if (filled($path) && Storage::disk($disk)->exists($path)) {

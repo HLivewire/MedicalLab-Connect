@@ -107,22 +107,62 @@
     };
   }
 
-  /* ---------- toast flash notifications ---------- */
+  /* ---------- toast flash notifications & SweetAlert2 confirmations ---------- */
+  var swalTheme = function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return {
+      background: dark ? '#141824' : '#FFFFFF',
+      color: dark ? '#E3E6ED' : '#141824',
+      cancelBg: dark ? '#2A3042' : '#64748B'
+    };
+  };
+
   if (window.Swal) {
+    var st = swalTheme();
     if (NH.flash) {
-      Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: NH.flash, showConfirmButton: false, timer: 3200, timerProgressBar: true });
+      Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: NH.flash, showConfirmButton: false, timer: 3200, timerProgressBar: true, background: st.background, color: st.color });
     }
     if (NH.err) {
-      Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: NH.err, showConfirmButton: false, timer: 4000, timerProgressBar: true });
+      Swal.fire({ toast: true, position: 'top-end', icon: 'error', title: NH.err, showConfirmButton: false, timer: 4000, timerProgressBar: true, background: st.background, color: st.color });
     }
   }
 
   window.addEventListener('notify', function (e) {
     var d = e.detail && (Array.isArray(e.detail) ? e.detail[0] : e.detail);
     if (d && window.Swal) {
-      Swal.fire({ toast: true, position: 'top-end', icon: d.type || 'success', title: d.message || 'Saved', showConfirmButton: false, timer: 3000, timerProgressBar: true });
+      var st = swalTheme();
+      Swal.fire({ toast: true, position: 'top-end', icon: d.type || 'success', title: d.message || 'Saved', showConfirmButton: false, timer: 3000, timerProgressBar: true, background: st.background, color: st.color });
     }
   });
+
+  window.clcConfirm = function (wire, method, params, opts) {
+    opts = opts || {};
+    var st = swalTheme();
+    if (!window.Swal) {
+      if (window.confirm(opts.text || opts.title || 'Are you sure?')) {
+        wire.call.apply(wire, [method].concat(params || []));
+      }
+      return;
+    }
+    Swal.fire({
+      title: opts.title || 'Are you sure?',
+      text: opts.text || 'This action cannot be undone.',
+      icon: opts.icon || 'warning',
+      showCancelButton: true,
+      confirmButtonText: opts.confirmText || 'Yes, delete',
+      cancelButtonText: opts.cancelText || 'Cancel',
+      confirmButtonColor: opts.danger === false ? '#3874FF' : '#E53935',
+      cancelButtonColor: st.cancelBg,
+      background: st.background,
+      color: st.color,
+      reverseButtons: true,
+      focusCancel: true
+    }).then(function (res) {
+      if (res.isConfirmed) {
+        wire.call.apply(wire, [method].concat(params || []));
+      }
+    });
+  };
 
   /* ---------- pure SVG charts ---------- */
   var svgNS = function (w, h, inner) { return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img">' + inner + '</svg>'; };

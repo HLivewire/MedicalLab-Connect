@@ -4,6 +4,8 @@
             <h2>Blog Editorial &amp; Comment Moderation</h2>
             <p>Review professional articles and moderate reader comments to uphold medical laboratory standards.</p>
         </div>
+        <div class="sp"></div>
+        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search articles, comments, or authors..." style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 12px;min-width:250px">
     </div>
 
     <div class="clc-tabs">
@@ -29,8 +31,13 @@
                                 <td style="text-align:right">
                                     <div class="act" style="justify-content:flex-end">
                                         <a href="{{ route('blog.show', $post->slug) }}" target="_blank" class="btn sm sec">Preview</a>
-                                        <button wire:click="publishPost({{ $post->id }})" class="btn sm">Publish</button>
-                                        <button wire:click="startRejectPost({{ $post->id }})" class="btn sm dng">Reject</button>
+                                        <x-button size="sm" wire:click="publishPost({{ $post->id }})" target="publishPost({{ $post->id }})">Publish</x-button>
+                                        <button type="button" wire:click="startRejectPost({{ $post->id }})" class="btn sm soft">Reject</button>
+                                        <button type="button"
+                                                @click="clcConfirm($wire, 'deletePost', [{{ $post->id }}], { title: 'Delete article?', text: 'This will permanently delete this blog article.', confirmText: 'Yes, delete' })"
+                                                class="btn sm dng">
+                                            Delete
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -56,8 +63,13 @@
                                 <td><span class="bdg {{ $c->status->badgeClass() }}">{{ $c->status->label() }}</span></td>
                                 <td style="text-align:right">
                                     <div class="act" style="justify-content:flex-end">
-                                        <button wire:click="moderateComment({{ $c->id }}, 'approved')" class="btn sm">Approve</button>
-                                        <button wire:click="moderateComment({{ $c->id }}, 'rejected')" class="btn sm dng">Reject</button>
+                                        <x-button size="sm" wire:click="moderateComment({{ $c->id }}, 'approved')" target="moderateComment({{ $c->id }}, 'approved')">Approve</x-button>
+                                        <x-button size="sm" variant="soft" wire:click="moderateComment({{ $c->id }}, 'rejected')" target="moderateComment({{ $c->id }}, 'rejected')">Reject</x-button>
+                                        <button type="button"
+                                                @click="clcConfirm($wire, 'deleteComment', [{{ $c->id }}], { title: 'Delete comment?', text: 'This comment will be permanently deleted.', confirmText: 'Yes, delete' })"
+                                                class="btn sm dng">
+                                            Delete
+                                        </button>
                                     </div>
                                 </td>
                             </tr>

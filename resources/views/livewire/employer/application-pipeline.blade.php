@@ -2,9 +2,10 @@
     <div class="ph rise">
         <div>
             <h2>Applications &amp; Recruitment Pipeline</h2>
-            <p>Review candidates, download attached CVs securely, shortlist top applicants, and send automated status updates.</p>
+            <p>Search candidates, preview attached CVs inline, read cover letters, shortlist top talent, and send status updates.</p>
         </div>
         <div class="sp"></div>
+        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search candidate or job..." style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 12px;min-width:200px">
         <select wire:model.live="vacancyFilter" style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 10px">
             <option value="">All Vacancies</option>
             @foreach($vacancies as $v)<option value="{{ $v->id }}">{{ \Illuminate\Support\Str::limit($v->title, 34) }}</option>@endforeach
@@ -43,9 +44,13 @@
                             <td style="text-align:right">
                                 <div class="act" style="justify-content:flex-end">
                                     @if($app->cvDocument)
-                                        <a href="{{ route('documents.professional.download', $app->cvDocument) }}" class="btn sm sec">CV</a>
+                                        @if(in_array(strtolower(pathinfo($app->cvDocument->file_path, PATHINFO_EXTENSION)), ['pdf', 'jpg', 'jpeg', 'png', 'webp']))
+                                            <button type="button" wire:click="previewCv({{ $app->id }})" class="btn sm sec">Preview CV</button>
+                                        @else
+                                            <a href="{{ route('documents.professional.download', $app->cvDocument) }}" class="btn sm sec">CV</a>
+                                        @endif
                                     @endif
-                                    <button wire:click="openStatusModal({{ $app->id }})" class="btn sm">Update Status</button>
+                                    <button type="button" wire:click="openStatusModal({{ $app->id }})" class="btn sm">Review</button>
                                 </div>
                             </td>
                         </tr>
@@ -58,14 +63,25 @@
         <div style="margin-top:14px">{{ $applications->links() }}</div>
     </div>
 
-    @if($selectedApplicationId)
-        <div class="modal-backdrop-lw">
+    @if($selectedApplication)
+        <div class="modal-backdrop-lw" wire:keydown.escape.window="$set('selectedApplicationId', null)">
             <div class="modal-box-lw">
                 <div class="sechd" style="margin-bottom:14px">
-                    <h4>Update Application Status</h4>
+                    <div>
+                        <h4 style="margin:0">{{ $selectedApplication->professionalProfile->user->name }}</h4>
+                        <p class="sub-t">Applied for {{ $selectedApplication->jobVacancy->title }} · {{ $selectedApplication->applied_at?->format('d M Y') }}</p>
+                    </div>
                     <div class="sp"></div>
-                    <button wire:click="$set('selectedApplicationId', null)" class="btn sm sec">Close</button>
+                    <button type="button" wire:click="$set('selectedApplicationId', null)" class="btn sm sec">Close</button>
                 </div>
+
+                @if($selectedApplication->cover_letter)
+                    <div style="margin-bottom:16px">
+                        <div style="font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;margin-bottom:6px;">Candidate Cover Letter</div>
+                        <div style="background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:12px;font-size:13px;line-height:1.6;max-height:180px;overflow-y:auto;white-space:pre-line;">{{ $selectedApplication->cover_letter }}</div>
+                    </div>
+                @endif
+
                 <form wire:submit="updateStatus">
                     <div class="fld">
                         <label>Pipeline Stage</label>
@@ -87,4 +103,11 @@
             </div>
         </div>
     @endif
+
+    <x-document-preview-modal
+        :url="$previewUrl"
+        :download-url="$previewDownloadUrl"
+        :title="$previewTitle"
+        :is-image="$previewIsImage"
+    />
 </div>

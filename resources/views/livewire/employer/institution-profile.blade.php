@@ -2,7 +2,7 @@
     <div class="ph rise">
         <div>
             <h2>Institution Profile &amp; Verification</h2>
-            <p>Maintain accurate facility information and submit regulatory documents for platform verification.</p>
+            <p>Maintain accurate hospital/laboratory details, TIN &amp; licence records, facility logo, and regulatory documents.</p>
         </div>
         <div class="sp"></div>
         <span class="bdg {{ $institution->verification_status->badgeClass() }}" style="padding:6px 14px;font-size:12.5px">
@@ -11,7 +11,34 @@
     </div>
 
     <form wire:submit="saveProfile" class="card rise" style="margin-bottom:20px">
-        <h4 style="margin-bottom:14px">Institutional Information</h4>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid var(--bd);">
+            <div style="display:flex;align-items:center;gap:14px;">
+                @if($logo)
+                    <img src="{{ $logo->temporaryUrl() }}" alt="Logo Preview" style="width:62px;height:62px;border-radius:12px;object-fit:cover;border:1px solid var(--bd);background:var(--bg);">
+                @elseif($currentLogoPath)
+                    <img src="{{ asset($currentLogoPath) }}" alt="{{ $institution->name }}" style="width:62px;height:62px;border-radius:12px;object-fit:cover;border:1px solid var(--bd);background:var(--bg);">
+                @else
+                    <div style="width:62px;height:62px;border-radius:12px;background:var(--pri-soft);color:var(--pri);display:grid;place-items:center;font-weight:800;font-size:20px;">
+                        {{ strtoupper(mb_substr($institution->name, 0, 2)) }}
+                    </div>
+                @endif
+                <div>
+                    <h4 style="margin:0 0 4px">Facility Logo &amp; Information</h4>
+                    <div class="s">Upload PNG, JPG, or WebP (max 2MB) to display on your public institution card.</div>
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <label class="btn sm sec" style="cursor:pointer;margin:0;">
+                    <input type="file" wire:model="logo" accept=".jpg,.jpeg,.png,.webp" style="display:none;">
+                    {{ $currentLogoPath ? 'Change Logo' : 'Upload Logo' }}
+                </label>
+                @if($currentLogoPath)
+                    <x-button size="sm" variant="danger" wire:click="removeLogo" target="removeLogo">Remove</x-button>
+                @endif
+            </div>
+        </div>
+        @error('logo')<div class="err-msg" style="margin-bottom:12px">{{ $message }}</div>@enderror
+
         <div class="form-grid">
             <div class="fld"><label>Institution Name</label><input type="text" wire:model="name" required>@error('name')<span class="err-msg">{{ $message }}</span>@enderror</div>
             <div class="fld">
@@ -22,7 +49,10 @@
                     @endforeach
                 </select>
             </div>
-            <div class="fld"><label>MoH / Facility Registration Number</label><input type="text" wire:model="registration_number" required>@error('registration_number')<span class="err-msg">{{ $message }}</span>@enderror</div>
+            <div class="fld"><label>TIN Number</label><input type="text" wire:model="tin_number" required placeholder="e.g. 123-456-789">@error('tin_number')<span class="err-msg">{{ $message }}</span>@enderror</div>
+            <div class="fld"><label>MoH / Facility Registration No. (Optional)</label><input type="text" wire:model="registration_number">@error('registration_number')<span class="err-msg">{{ $message }}</span>@enderror</div>
+            <div class="fld"><label>Operating Licence Start Date</label><input type="date" wire:model="license_start_date">@error('license_start_date')<span class="err-msg">{{ $message }}</span>@enderror</div>
+            <div class="fld"><label>Operating Licence Expiry Date</label><input type="date" wire:model="license_expiry_date">@error('license_expiry_date')<span class="err-msg">{{ $message }}</span>@enderror</div>
             <div class="fld">
                 <label>Region (Tanzania)</label>
                 <select wire:model.live="region_id" required>
@@ -86,8 +116,15 @@
                                 <td><span class="bdg {{ $doc->verification_status->badgeClass() }}">{{ $doc->verification_status->label() }}</span></td>
                                 <td style="text-align:right">
                                     <div class="act" style="justify-content:flex-end">
+                                        @if(in_array(strtolower(pathinfo($doc->file_path, PATHINFO_EXTENSION)), ['pdf', 'jpg', 'jpeg', 'png', 'webp']))
+                                            <button type="button" wire:click="previewDocument({{ $doc->id }})" class="btn sm sec">Preview</button>
+                                        @endif
                                         <a href="{{ route('documents.institution.download', $doc) }}" class="btn sm soft">Download</a>
-                                        <button wire:click="deleteDocument({{ $doc->id }})" class="btn sm dng">Delete</button>
+                                        <button type="button"
+                                                @click="clcConfirm($wire, 'deleteDocument', [{{ $doc->id }}], { title: 'Delete document?', text: 'Are you sure you want to remove {{ addslashes($doc->title) }}?', confirmText: 'Yes, delete' })"
+                                                class="btn sm dng">
+                                            Delete
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -99,4 +136,11 @@
             </div>
         </div>
     </div>
+
+    <x-document-preview-modal
+        :url="$previewUrl"
+        :download-url="$previewDownloadUrl"
+        :title="$previewTitle"
+        :is-image="$previewIsImage"
+    />
 </div>

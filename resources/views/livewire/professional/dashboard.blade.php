@@ -1,10 +1,56 @@
 <div>
     @if(! $isApproved)
-        <x-pending-approval-banner
-            account-type="Lab Specialist"
-            :account-name="auth()->user()->name"
-            :email="auth()->user()->email"
-        />
+        @if(! empty($hasExpiredLicense))
+            <div class="rise" style="max-width:680px;margin:36px auto 0;">
+                <div class="card" style="padding:36px 32px;text-align:center;border:1px solid {{ ! empty($hasPendingRenewal) ? 'var(--pri)' : 'var(--red)' }};">
+                    <div style="width:68px;height:68px;border-radius:18px;background:{{ ! empty($hasPendingRenewal) ? 'var(--pri-soft)' : 'var(--red-bg, #FEECEC)' }};color:{{ ! empty($hasPendingRenewal) ? 'var(--pri)' : 'var(--red)' }};display:inline-flex;align-items:center;justify-content:center;margin-bottom:18px;">
+                        {!! \App\Support\DashboardIcons::svg('award', 'lg') !!}
+                    </div>
+
+                    @if(! empty($hasPendingRenewal))
+                        <div style="margin-bottom:14px;">
+                            <span class="chip" style="background:var(--pri-soft);color:var(--pri);font-weight:700;padding:5px 14px;border-radius:999px;font-size:12px;">
+                                New Licence Submitted · Under Review
+                            </span>
+                        </div>
+                        <h2 style="margin:0 0 10px;font-size:23px;font-weight:800;color:var(--tx);">
+                            Renewed Licence Received — Awaiting Approval
+                        </h2>
+                        <p style="margin:0 auto 22px;max-width:520px;font-size:14.5px;line-height:1.65;color:var(--mut);">
+                            Your previous practising licence expired, and your newly submitted licence
+                            (<strong style="color:var(--tx);">{{ $pendingRenewal?->registration_number }}</strong>) is currently under review.
+                            Full access to all dashboard features will be restored automatically once your renewed licence is approved.
+                        </p>
+                        <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+                            <a href="{{ route('professional.licenses') }}" class="btn sec">View Submitted Licence</a>
+                        </div>
+                    @else
+                        <div style="margin-bottom:14px;">
+                            <span class="chip" style="background:var(--red-bg, #FEECEC);color:var(--red);font-weight:700;padding:5px 14px;border-radius:999px;font-size:12px;">
+                                Practising Licence Expired
+                            </span>
+                        </div>
+                        <h2 style="margin:0 0 10px;font-size:23px;font-weight:800;color:var(--tx);">
+                            Your Practising Licence Has Expired
+                        </h2>
+                        <p style="margin:0 auto 22px;max-width:520px;font-size:14.5px;line-height:1.65;color:var(--mut);">
+                            Licence <strong style="color:var(--tx);">{{ $expiredLicense?->registration_number }}</strong>
+                            @if($expiredLicense?->expiry_date) (expired {{ $expiredLicense->expiry_date->format('d M Y') }}) @endif
+                            is no longer active. All workspace features are temporarily paused until you upload a renewed licence and it is approved.
+                        </p>
+                        <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+                            <a href="{{ route('professional.licenses') }}" class="btn">Renew Practising Licence Now</a>
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @else
+            <x-pending-approval-banner
+                account-type="Lab Specialist"
+                :account-name="auth()->user()->name"
+                :email="auth()->user()->email"
+            />
+        @endif
     @else
     <div class="ph rise">
         <div>
@@ -14,6 +60,36 @@
         <div class="sp"></div>
         <a href="{{ route('jobs.index') }}" class="btn">Browse Lab Jobs</a>
         <a href="{{ route('professional.profile') }}" class="btn sec">Update Profile</a>
+    </div>
+
+    <!-- Quick Availability & Profile Completeness Strip -->
+    <div class="card rise" style="margin-bottom:18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;">
+        <div>
+            <div style="font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">
+                Employment Availability
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                @foreach(\App\Enums\AvailabilityStatus::cases() as $avail)
+                    @php($isCurrentAvail = $profile->availability_status === $avail)
+                    <button type="button"
+                            wire:click="setAvailability('{{ $avail->value }}')"
+                            wire:loading.attr="disabled"
+                            class="btn sm {{ $isCurrentAvail ? '' : 'sec' }}"
+                            style="border-radius:999px;">
+                        {{ $avail->label() }}
+                    </button>
+                @endforeach
+            </div>
+        </div>
+        <div style="min-width:220px;flex:0 1 280px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+                <span style="color:var(--mut);">Profile Completeness</span>
+                <span style="color:var(--pri);">{{ $stats['completeness'] }}%</span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" style="width:{{ $stats['completeness'] }}%"></div>
+            </div>
+        </div>
     </div>
 
     @if($latestLicense && $latestLicense->status === \App\Enums\LicenseStatus::Expired)

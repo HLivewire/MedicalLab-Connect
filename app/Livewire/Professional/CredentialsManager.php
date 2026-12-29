@@ -9,6 +9,7 @@ use App\Models\ProfessionalLicense;
 use App\Models\WorkExperience;
 use App\Services\PrivateStorageService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -92,8 +93,9 @@ class CredentialsManager extends Component
             'document_path' => $storedPath,
         ]);
 
+        Cache::forget('admin_nav_badges');
         $this->reset(['registration_number', 'license_number', 'issue_date', 'expiry_date', 'license_file']);
-        $this->dispatch('notify', message: 'Licence submitted for administrator verification.');
+        $this->dispatch('notify', message: 'Licence submitted for verification.');
     }
 
     public function addEducation(): void

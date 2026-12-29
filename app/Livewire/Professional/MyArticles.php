@@ -3,10 +3,10 @@
 namespace App\Livewire\Professional;
 
 use App\Enums\BlogPostStatus;
-use App\Models\BlogCategory;
 use App\Models\BlogPost;
-use App\Models\BlogTag;
+use App\Support\CachedTaxonomy;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -86,6 +86,7 @@ class MyArticles extends Component
 
         $post->tags()->sync($this->selectedTags);
 
+        Cache::forget('admin_nav_badges');
         $this->showForm = false;
         $this->reset(['editingId', 'title', 'blog_category_id', 'excerpt', 'content', 'selectedTags']);
         $this->dispatch('notify', message: $status === BlogPostStatus::Draft ? 'Article saved as draft.' : 'Article submitted for editorial review!');
@@ -94,14 +95,15 @@ class MyArticles extends Component
     public function deletePost(int $id): void
     {
         auth()->user()->blogPosts()->where('id', $id)->delete();
+        Cache::forget('admin_nav_badges');
         $this->dispatch('notify', message: 'Article deleted.');
     }
 
     public function render(): View
     {
         $posts = auth()->user()->blogPosts()->with('category')->latest()->get();
-        $categories = BlogCategory::orderBy('name')->get();
-        $tags = BlogTag::orderBy('name')->get();
+        $categories = CachedTaxonomy::blogCategories();
+        $tags = CachedTaxonomy::blogTags();
 
         return view('livewire.professional.my-articles', compact('posts', 'categories', 'tags'));
     }

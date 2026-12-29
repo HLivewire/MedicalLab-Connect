@@ -15,6 +15,7 @@ use App\Models\Complaint;
 use App\Models\Institution;
 use App\Models\JobApplication;
 use App\Models\JobVacancy;
+use App\Models\LoginAttempt;
 use App\Models\ProfessionalLicense;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
@@ -47,6 +48,7 @@ class DashboardPanel
             'posts' => BlogPost::where('status', BlogPostStatus::PendingReview)->count(),
             'comments' => BlogComment::where('status', CommentStatus::Pending)->count(),
             'complaints' => Complaint::whereIn('status', [ComplaintStatus::Open, ComplaintStatus::Investigating])->count(),
+            'lockouts' => LoginAttempt::where('locked_out', true)->where('attempted_at', '>=', now()->subDay())->count(),
         ]);
 
         return [
@@ -66,6 +68,7 @@ class DashboardPanel
 
             ['section' => 'Administration'],
             ['key' => 'admin.users', 'label' => 'Users & Roles', 'icon' => 'users', 'url' => route('admin.users')],
+            ['key' => 'admin.security', 'label' => 'Security & Sessions', 'icon' => 'lock', 'url' => route('admin.security'), 'badge' => $counts['lockouts']],
             ['key' => 'admin.audit', 'label' => 'Audit Logs', 'icon' => 'shield', 'url' => route('admin.audit')],
             ['key' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell', 'url' => route('dashboard.notifications')],
         ];
@@ -105,13 +108,14 @@ class DashboardPanel
     private static function professionalNav(User $user): array
     {
         $approved = $user->isAccountApproved();
+        $canRenew = ! $approved && $user->hasExpiredLicense();
         $appsCount = $approved ? ($user->professionalProfile?->jobApplications()->count() ?? 0) : 0;
 
         return [
             ['section' => 'My Workspace'],
             ['key' => 'professional.dashboard', 'label' => 'My Dashboard', 'icon' => 'home', 'url' => route('professional.dashboard')],
             ['key' => 'professional.profile', 'label' => 'Professional Profile', 'icon' => 'user', 'url' => route('professional.profile'), 'locked' => ! $approved],
-            ['key' => 'professional.licenses', 'label' => 'Licences & Credentials', 'icon' => 'award', 'url' => route('professional.licenses'), 'locked' => ! $approved],
+            ['key' => 'professional.licenses', 'label' => $canRenew ? 'Renew Licence' : 'Licences & Credentials', 'icon' => 'award', 'url' => route('professional.licenses'), 'locked' => ! $approved && ! $canRenew],
             ['key' => 'professional.documents', 'label' => 'CVs & Certificates', 'icon' => 'file', 'url' => route('professional.documents'), 'locked' => ! $approved],
 
             ['section' => 'Career & Knowledge'],

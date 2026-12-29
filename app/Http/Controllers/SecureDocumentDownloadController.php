@@ -17,24 +17,32 @@ class SecureDocumentDownloadController extends Controller
     {
         $this->authorize('view', $document);
 
+        $isInline = $request->boolean('inline');
+
         activity()
             ->causedBy($request->user())
             ->performedOn($document)
-            ->log('Downloaded private professional document: '.$document->title);
+            ->log(($isInline ? 'Previewed' : 'Downloaded').' private professional document: '.$document->title);
 
-        return $this->storage->download($document->file_path, $document->original_name, $document->disk);
+        return $isInline
+            ? $this->storage->inline($document->file_path, $document->original_name, $document->disk)
+            : $this->storage->download($document->file_path, $document->original_name, $document->disk);
     }
 
     public function institutionDocument(Request $request, InstitutionDocument $document): StreamedResponse
     {
         $this->authorize('view', $document);
 
+        $isInline = $request->boolean('inline');
+
         activity()
             ->causedBy($request->user())
             ->performedOn($document)
-            ->log('Downloaded private institution document: '.$document->title);
+            ->log(($isInline ? 'Previewed' : 'Downloaded').' private institution document: '.$document->title);
 
-        return $this->storage->download($document->file_path, $document->original_name, $document->disk);
+        return $isInline
+            ? $this->storage->inline($document->file_path, $document->original_name, $document->disk)
+            : $this->storage->download($document->file_path, $document->original_name, $document->disk);
     }
 
     public function licenseDocument(Request $request, ProfessionalLicense $license): StreamedResponse
@@ -43,11 +51,16 @@ class SecureDocumentDownloadController extends Controller
         abort_unless($user && ($user->isAdmin() || $license->professionalProfile?->user_id === $user->id), 403);
         abort_unless(filled($license->document_path), 404);
 
+        $isInline = $request->boolean('inline');
+        $downloadName = 'licence-'.$license->registration_number.'.'.pathinfo($license->document_path, PATHINFO_EXTENSION);
+
         activity()
             ->causedBy($user)
             ->performedOn($license)
-            ->log('Downloaded private licence document: '.$license->registration_number);
+            ->log(($isInline ? 'Previewed' : 'Downloaded').' private licence document: '.$license->registration_number);
 
-        return $this->storage->download($license->document_path, 'licence-'.$license->registration_number.'.'.pathinfo($license->document_path, PATHINFO_EXTENSION));
+        return $isInline
+            ? $this->storage->inline($license->document_path, $downloadName)
+            : $this->storage->download($license->document_path, $downloadName);
     }
 }

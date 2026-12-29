@@ -1,16 +1,23 @@
+@php($isExpiredRenewalOnly = ! auth()->user()->isAccountApproved() && auth()->user()->hasExpiredLicense())
 <div>
     <div class="ph rise">
         <div>
-            <h2>Licences, Education &amp; Work Experience</h2>
-            <p>Submit your HLPC registration &amp; practising licence for verification and build your clinical history.</p>
+            <h2>{{ $isExpiredRenewalOnly ? 'Renew Practising Licence' : 'Licences, Education & Work Experience' }}</h2>
+            <p>{{ $isExpiredRenewalOnly ? 'Upload your renewed HLPC practising licence below. Full dashboard access will be restored once approved.' : 'Submit your HLPC registration & practising licence for verification and build your clinical history.' }}</p>
         </div>
     </div>
 
-    <div class="clc-tabs">
-        <button type="button" wire:click="$set('tab', 'licenses')" class="clc-tab {{ $tab === 'licenses' ? 'on' : '' }}">Professional Licences ({{ $profile->licenses->count() }})</button>
-        <button type="button" wire:click="$set('tab', 'education')" class="clc-tab {{ $tab === 'education' ? 'on' : '' }}">Educational Background ({{ $profile->educations->count() }})</button>
-        <button type="button" wire:click="$set('tab', 'experience')" class="clc-tab {{ $tab === 'experience' ? 'on' : '' }}">Work Experience ({{ $profile->workExperiences->count() }})</button>
-    </div>
+    @if($isExpiredRenewalOnly)
+        <div class="alert-soft rise" style="margin-bottom:18px;border-color:var(--org)">
+            <b>Licence Renewal Mode:</b> Submit your newly renewed practising licence below. Other workspace tabs will unlock automatically once your new licence is approved.
+        </div>
+    @else
+        <div class="clc-tabs">
+            <button type="button" wire:click="$set('tab', 'licenses')" class="clc-tab {{ $tab === 'licenses' ? 'on' : '' }}">Professional Licences ({{ $profile->licenses->count() }})</button>
+            <button type="button" wire:click="$set('tab', 'education')" class="clc-tab {{ $tab === 'education' ? 'on' : '' }}">Educational Background ({{ $profile->educations->count() }})</button>
+            <button type="button" wire:click="$set('tab', 'experience')" class="clc-tab {{ $tab === 'experience' ? 'on' : '' }}">Work Experience ({{ $profile->workExperiences->count() }})</button>
+        </div>
+    @endif
 
     @if($tab === 'licenses')
         <div class="dgrid">
@@ -46,7 +53,7 @@
                     <input type="file" wire:model="license_file" accept=".pdf,.jpg,.jpeg,.png">
                     @error('license_file')<span class="err-msg">{{ $message }}</span>@enderror
                 </div>
-                <x-button type="submit" target="submitLicense">Submit for Admin Verification</x-button>
+                <x-button type="submit" target="submitLicense">{{ $isExpiredRenewalOnly ? 'Submit Renewed Licence' : 'Submit for Verification' }}</x-button>
             </form>
 
             <div class="card">

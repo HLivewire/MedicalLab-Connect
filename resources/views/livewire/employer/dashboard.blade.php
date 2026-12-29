@@ -9,12 +9,35 @@
     <div class="ph rise">
         <div>
             <h2>{{ $institution->name }}</h2>
-            <p>Manage institutional verification, lab vacancies, candidate shortlists, and recruitment activity.</p>
+            <p>
+                {{ $institution->institution_type->label() }}
+                @if($institution->region) · {{ $institution->region->name }} @endif
+                @if($institution->tin_number) · TIN: <b>{{ $institution->tin_number }}</b> @endif
+            </p>
         </div>
         <div class="sp"></div>
         <a href="{{ route('employer.vacancies') }}" class="btn">Post / Manage Jobs</a>
+        <a href="{{ route('employer.applications') }}" class="btn sec">Applications{{ ($stats['pending_review'] ?? 0) > 0 ? ' ('.$stats['pending_review'].' New)' : '' }}</a>
         <a href="{{ route('employer.talent') }}" class="btn sec">Search Lab Talent</a>
     </div>
+
+    @if($licenseExpired)
+        <div class="alert-soft rise" style="margin-bottom:16px;border-color:var(--red);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+                <b style="color:var(--red)">Operating Licence Has Expired</b><br>
+                Your facility operating licence expired on <b>{{ $institution->license_expiry_date?->format('d M Y') }}</b>. Upload your renewed licence in Institution Profile to maintain uninterrupted hiring.
+            </div>
+            <a href="{{ route('employer.institution') }}" class="btn sm dng">Renew Licence</a>
+        </div>
+    @elseif($licenseExpiringSoon)
+        <div class="alert-soft rise" style="margin-bottom:16px;border-color:var(--org);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+                <b>Operating Licence Expiry Reminder ({{ $licenseDaysLeft }} day(s) left)</b><br>
+                Your facility licence expires on <b>{{ $institution->license_expiry_date?->format('d M Y') }}</b>. Upload your renewal document early.
+            </div>
+            <a href="{{ route('employer.institution') }}" class="btn sm">Update Licence</a>
+        </div>
+    @endif
 
     @if(! $institution->isVerified())
         <div class="alert-soft rise" style="margin-bottom:16px;border-color:var(--org);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">

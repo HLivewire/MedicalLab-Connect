@@ -26,6 +26,9 @@ class Dashboard extends Component
                 'stats' => [],
                 'recentApplications' => collect(),
                 'vacancies' => collect(),
+                'licenseDaysLeft' => null,
+                'licenseExpired' => false,
+                'licenseExpiringSoon' => false,
             ]);
         }
 
@@ -37,6 +40,9 @@ class Dashboard extends Component
             ? JobApplication::query()
                 ->whereIn('job_vacancy_id', $vacancyIds)
                 ->selectRaw('COUNT(*) as total')
+                ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending_review', [
+                    ApplicationStatus::Submitted->value,
+                ])
                 ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as shortlisted', [
                     ApplicationStatus::Shortlisted->value,
                     ApplicationStatus::InterviewScheduled->value,
@@ -51,13 +57,20 @@ class Dashboard extends Component
         $stats = [
             'active_vacancies' => $institution->jobVacancies()->where('status', JobStatus::Open)->count(),
             'total_applications' => (int) ($appAgg->total ?? 0),
+            'pending_review' => (int) ($appAgg->pending_review ?? 0),
             'shortlisted' => (int) ($appAgg->shortlisted ?? 0),
             'hired' => (int) ($appAgg->hired ?? 0),
             'saved_talent' => $institution->shortlists()->count(),
         ];
 
+        $licenseDaysLeft = $institution->license_expiry_date
+            ? (int) now()->startOfDay()->diffInDays($institution->license_expiry_date->copy()->startOfDay(), false)
+            : null;
+        $licenseExpired = $licenseDaysLeft !== null && $licenseDaysLeft < 0;
+        $licenseExpiringSoon = $licenseDaysLeft !== null && $licenseDaysLeft >= 0 && $licenseDaysLeft <= 60;
+
         $recentApplications = JobApplication::query()
-            ->with(['jobVacancy', 'professionalProfile.user', 'professionalProfile.latestLicense'])
+            ->with(['jobVacancy:id,title', 'professionalProfile:id,user_id,slug', 'professionalProfile.user:id,name', 'professionalProfile.latestLicense'])
             ->whereIn('job_vacancy_id', $vacancyIds)
             ->latest('applied_at')
             ->take(6)
@@ -65,6 +78,15 @@ class Dashboard extends Component
 
         $vacancies = $institution->jobVacancies()->withCount('applications')->latest()->take(5)->get();
 
-        return view('livewire.employer.dashboard', compact('isApproved', 'institution', 'stats', 'recentApplications', 'vacancies'));
+        return view('livewire.employer.dashboard', compact(
+            'isApproved',
+            'institution',
+            'stats',
+            'recentApplications',
+            'vacancies',
+            'licenseDaysLeft',
+            'licenseExpired',
+            'licenseExpiringSoon'
+        ));
     }
 }

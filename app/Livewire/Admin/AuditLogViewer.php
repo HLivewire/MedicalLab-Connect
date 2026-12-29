@@ -15,6 +15,8 @@ class AuditLogViewer extends Component
 {
     use WithPagination;
 
+    protected string $paginationTheme = 'bootstrap';
+
     public string $search = '';
 
     public function updatedSearch(): void
@@ -24,12 +26,16 @@ class AuditLogViewer extends Component
 
     public function render(): View
     {
+        $term = trim($this->search);
+
         $logs = Activity::query()
             ->with('causer')
-            ->when($this->search !== '', function ($q): void {
-                $q->where('description', 'like', '%'.$this->search.'%')
-                    ->orWhere('subject_type', 'like', '%'.$this->search.'%')
-                    ->orWhereHas('causer', fn ($u) => $u->where('name', 'like', '%'.$this->search.'%'));
+            ->when($term !== '', function ($q) use ($term): void {
+                $q->where(function ($sub) use ($term): void {
+                    $sub->where('description', 'like', '%'.$term.'%')
+                        ->orWhere('subject_type', 'like', '%'.$term.'%')
+                        ->orWhereHas('causer', fn ($u) => $u->where('name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%'));
+                });
             })
             ->latest()
             ->paginate(20);

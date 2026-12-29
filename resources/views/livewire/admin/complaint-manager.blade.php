@@ -5,6 +5,7 @@
             <p>Investigate, resolve, and document user inquiries, institutional disputes, and moderation reports.</p>
         </div>
         <div class="sp"></div>
+        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search title, reporter, or email..." style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 12px;min-width:220px">
         <select wire:model.live="statusFilter" style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 10px">
             <option value="">All Statuses</option>
             @foreach(\App\Enums\ComplaintStatus::cases() as $s)<option value="{{ $s->value }}">{{ $s->label() }}</option>@endforeach
@@ -30,7 +31,16 @@
                             <td><span class="bdg en">{{ $c->category }}</span></td>
                             <td><span class="bdg {{ $c->status->badgeClass() }}">{{ $c->status->label() }}</span></td>
                             <td>{{ $c->created_at?->format('d M Y') }}</td>
-                            <td style="text-align:right"><button wire:click="openModal({{ $c->id }})" class="btn sm">Handle</button></td>
+                            <td style="text-align:right">
+                                <div class="act" style="justify-content:flex-end">
+                                    <button type="button" wire:click="openModal({{ $c->id }})" class="btn sm">Handle</button>
+                                    <button type="button"
+                                            @click="clcConfirm($wire, 'deleteComplaint', [{{ $c->id }}], { title: 'Delete complaint?', text: 'This complaint record will be permanently removed.', confirmText: 'Yes, delete' })"
+                                            class="btn sm dng">
+                                        Delete
+                                    </button>
+                                </div>
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="6"><div class="empty">No complaints submitted.</div></td></tr>

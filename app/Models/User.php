@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AccountStatus;
+use App\Enums\LicenseStatus;
 use App\Enums\UserRole;
 use App\Enums\VerificationStatus;
 use Database\Factories\UserFactory;
@@ -124,6 +125,38 @@ class User extends Authenticatable
         }
 
         return false;
+    }
+
+    public function hasExpiredLicense(): bool
+    {
+        if (! $this->isProfessional() || $this->isAccountApproved()) {
+            return false;
+        }
+
+        $profile = $this->professionalProfile;
+        if (! $profile) {
+            return false;
+        }
+
+        return $profile->licenses()->where('status', LicenseStatus::Expired)->exists();
+    }
+
+    public function hasPendingLicenseRenewal(): bool
+    {
+        if (! $this->hasExpiredLicense()) {
+            return false;
+        }
+
+        $profile = $this->professionalProfile;
+        $latestExpired = $profile?->licenses()->where('status', LicenseStatus::Expired)->latest('id')->first();
+        if (! $latestExpired) {
+            return false;
+        }
+
+        return $profile->licenses()
+            ->where('status', LicenseStatus::PendingVerification)
+            ->where('id', '>', $latestExpired->id)
+            ->exists();
     }
 
     public function initials(): string

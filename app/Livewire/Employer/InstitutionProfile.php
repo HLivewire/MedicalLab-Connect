@@ -6,9 +6,12 @@ use App\Enums\InstitutionType;
 use App\Enums\VerificationStatus;
 use App\Models\District;
 use App\Models\InstitutionDocument;
-use App\Models\Region;
 use App\Services\PrivateStorageService;
+use App\Support\CachedTaxonomy;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -27,6 +30,12 @@ class InstitutionProfile extends Component
 
     public string $registration_number = '';
 
+    public string $tin_number = '';
+
+    public ?string $license_start_date = null;
+
+    public ?string $license_expiry_date = null;
+
     public ?int $region_id = null;
 
     public ?int $district_id = null;
@@ -41,6 +50,10 @@ class InstitutionProfile extends Component
 
     public string $description = '';
 
+    public mixed $logo = null;
+
+    public ?string $currentLogoPath = null;
+
     // Supporting document upload
     public string $document_type = 'MoH Facility Registration';
 
@@ -48,12 +61,24 @@ class InstitutionProfile extends Component
 
     public mixed $document_file = null;
 
+    // Inline Document Preview Modal state
+    public ?string $previewUrl = null;
+
+    public ?string $previewDownloadUrl = null;
+
+    public string $previewTitle = '';
+
+    public bool $previewIsImage = false;
+
     public function mount(): void
     {
         $inst = auth()->user()->institution()->firstOrFail();
         $this->name = $inst->name;
         $this->institution_type = $inst->institution_type->value;
         $this->registration_number = (string) $inst->registration_number;
+        $this->tin_number = (string) $inst->tin_number;
+        $this->license_start_date = $inst->license_start_date?->format('Y-m-d');
+        $this->license_expiry_date = $inst->license_expiry_date?->format('Y-m-d');
         $this->region_id = $inst->region_id;
         $this->district_id = $inst->district_id;
         $this->address = (string) $inst->address;
@@ -61,6 +86,7 @@ class InstitutionProfile extends Component
         $this->contact_email = (string) $inst->contact_email;
         $this->contact_phone = (string) $inst->contact_phone;
         $this->description = (string) $inst->description;
+        $this->currentLogoPath = $inst->logo_path;
     }
 
     public function updatedRegionId(): void
@@ -68,12 +94,28 @@ class InstitutionProfile extends Component
         $this->district_id = null;
     }
 
+    public function removeLogo(): void
+    {
+        $inst = auth()->user()->institution()->firstOrFail();
+        if (filled($inst->logo_path) && str_starts_with($inst->logo_path, 'uploads/institution-logos/')) {
+            File::delete(public_path($inst->logo_path));
+        }
+
+        $inst->update(['logo_path' => null]);
+        $this->logo = null;
+        $this->currentLogoPath = null;
+        $this->dispatch('notify', message: 'Institution logo removed.');
+    }
+
     public function saveProfile(): void
     {
         $this->validate([
             'name' => ['required', 'string', 'max:255'],
             'institution_type' => ['required', Rule::in(array_column(InstitutionType::cases(), 'value'))],
-            'registration_number' => ['required', 'string', 'max:100'],
+            'registration_number' => ['nullable', 'string', 'max:100'],
+            'tin_number' => ['required', 'string', 'min:6', 'max:60'],
+            'license_start_date' => ['nullable', 'date'],
+            'license_expiry_date' => ['nullable', 'date', 'after:license_start_date'],
             'region_id' => ['required', 'exists:regions,id'],
             'district_id' => ['nullable', 'exists:districts,id'],
             'address' => ['required', 'string', 'max:255'],
@@ -81,12 +123,30 @@ class InstitutionProfile extends Component
             'contact_email' => ['required', 'email', 'max:255'],
             'contact_phone' => ['required', 'string', 'max:30'],
             'description' => ['required', 'string', 'max:3000'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        auth()->user()->institution()->firstOrFail()->update([
+        $inst = auth()->user()->institution()->firstOrFail();
+        $logoPath = $inst->logo_path;
+
+        if ($this->logo) {
+            File::ensureDirectoryExists(public_path('uploads/institution-logos'));
+            if (filled($logoPath) && str_starts_with($logoPath, 'uploads/institution-logos/')) {
+                File::delete(public_path($logoPath));
+            }
+            $ext = strtolower($this->logo->getClientOriginalExtension() ?: 'png');
+            $filename = 'inst-'.$inst->id.'-'.Str::random(8).'.'.$ext;
+            File::copy($this->logo->getRealPath(), public_path('uploads/institution-logos/'.$filename));
+            $logoPath = 'uploads/institution-logos/'.$filename;
+        }
+
+        $inst->update([
             'name' => $this->name,
             'institution_type' => $this->institution_type,
-            'registration_number' => $this->registration_number,
+            'registration_number' => $this->registration_number ?: null,
+            'tin_number' => $this->tin_number,
+            'license_start_date' => $this->license_start_date ?: null,
+            'license_expiry_date' => $this->license_expiry_date ?: null,
             'region_id' => $this->region_id,
             'district_id' => $this->district_id,
             'address' => $this->address,
@@ -94,9 +154,32 @@ class InstitutionProfile extends Component
             'contact_email' => $this->contact_email,
             'contact_phone' => $this->contact_phone,
             'description' => $this->description,
+            'logo_path' => $logoPath,
         ]);
 
+        $this->logo = null;
+        $this->currentLogoPath = $logoPath;
         $this->dispatch('notify', message: 'Institution profile saved.');
+    }
+
+    public function previewDocument(int $id): void
+    {
+        $inst = auth()->user()->institution()->firstOrFail();
+        $doc = $inst->documents()->where('id', $id)->firstOrFail();
+        $ext = strtolower(pathinfo($doc->file_path, PATHINFO_EXTENSION));
+
+        $this->previewTitle = $doc->title.' ('.$doc->original_name.')';
+        $this->previewDownloadUrl = route('documents.institution.download', $doc);
+        $this->previewUrl = route('documents.institution.download', ['document' => $doc, 'inline' => 1]);
+        $this->previewIsImage = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
+    }
+
+    public function closePreview(): void
+    {
+        $this->previewUrl = null;
+        $this->previewDownloadUrl = null;
+        $this->previewTitle = '';
+        $this->previewIsImage = false;
     }
 
     public function uploadDocument(PrivateStorageService $storage): void
@@ -127,8 +210,9 @@ class InstitutionProfile extends Component
             $inst->update(['verification_status' => VerificationStatus::Pending, 'rejection_reason' => null]);
         }
 
+        Cache::forget('admin_nav_badges');
         $this->reset(['document_title', 'document_file']);
-        $this->dispatch('notify', message: 'Verification document uploaded for administrator review.');
+        $this->dispatch('notify', message: 'Verification document uploaded securely.');
     }
 
     public function deleteDocument(int $id, PrivateStorageService $storage): void
@@ -143,8 +227,8 @@ class InstitutionProfile extends Component
     public function render(): View
     {
         $institution = auth()->user()->institution()->with('documents')->firstOrFail();
-        $regions = Region::orderBy('name')->get();
-        $districts = $this->region_id ? District::where('region_id', $this->region_id)->orderBy('name')->get() : collect();
+        $regions = CachedTaxonomy::regions();
+        $districts = $this->region_id ? District::select(['id', 'name'])->where('region_id', $this->region_id)->orderBy('name')->get() : collect();
 
         return view('livewire.employer.institution-profile', compact('institution', 'regions', 'districts'));
     }

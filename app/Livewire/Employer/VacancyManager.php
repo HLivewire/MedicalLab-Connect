@@ -7,19 +7,28 @@ use App\Enums\JobApprovalStatus;
 use App\Enums\JobStatus;
 use App\Enums\LabCadre;
 use App\Models\JobVacancy;
-use App\Models\Region;
-use App\Models\Specialization;
+use App\Support\CachedTaxonomy;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 #[Layout('layouts.dashboard')]
 #[Title('Manage Job Vacancies')]
 class VacancyManager extends Component
 {
+    use WithPagination;
+
+    protected string $paginationTheme = 'bootstrap';
+
+    public string $search = '';
+
+    public string $statusFilter = '';
+
     public bool $showForm = false;
 
     public ?int $editingId = null;
@@ -49,6 +58,16 @@ class VacancyManager extends Component
     public bool $require_active_license = true;
 
     public string $application_deadline = '';
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
 
     public function createNew(): void
     {
@@ -92,7 +111,7 @@ class VacancyManager extends Component
         $inst = auth()->user()->institution()->firstOrFail();
 
         if (! $inst->isVerified()) {
-            $this->dispatch('notify', type: 'error', message: 'Your institution must be verified by an administrator before posting vacancies.');
+            $this->dispatch('notify', type: 'error', message: 'Your institution must be verified before posting vacancies.');
 
             return;
         }
@@ -129,8 +148,15 @@ class VacancyManager extends Component
 
         if ($this->editingId) {
             $job = $inst->jobVacancies()->where('id', $this->editingId)->firstOrFail();
+            // If previously rejected, editing resubmits it for review cleanly
+            if ($job->approval_status === JobApprovalStatus::Rejected) {
+                $payload['approval_status'] = JobApprovalStatus::Pending;
+                $payload['rejection_reason'] = null;
+            }
             $job->update($payload);
-            $msg = 'Vacancy updated.';
+            $msg = $job->approval_status === JobApprovalStatus::Pending
+                ? 'Vacancy updated and resubmitted for approval.'
+                : 'Vacancy updated.';
         } else {
             JobVacancy::create(array_merge($payload, [
                 'institution_id' => $inst->id,
@@ -138,9 +164,11 @@ class VacancyManager extends Component
                 'approval_status' => JobApprovalStatus::Pending,
                 'status' => JobStatus::Open,
             ]));
-            $msg = 'Vacancy submitted for administrator approval!';
+            $msg = 'Vacancy submitted for approval!';
         }
 
+        Cache::forget('admin_nav_badges');
+        Cache::forget('home_public_stats');
         $this->showForm = false;
         $this->dispatch('notify', message: $msg);
     }
@@ -150,15 +178,35 @@ class VacancyManager extends Component
         $inst = auth()->user()->institution()->firstOrFail();
         $job = $inst->jobVacancies()->where('id', $id)->firstOrFail();
         $job->update(['status' => $job->status === JobStatus::Open ? JobStatus::Closed : JobStatus::Open]);
+        Cache::forget('home_public_stats');
         $this->dispatch('notify', message: 'Vacancy status updated.');
+    }
+
+    public function deleteVacancy(int $id): void
+    {
+        $inst = auth()->user()->institution()->firstOrFail();
+        $job = $inst->jobVacancies()->where('id', $id)->firstOrFail();
+        $job->delete();
+        Cache::forget('admin_nav_badges');
+        Cache::forget('home_public_stats');
+        $this->dispatch('notify', message: 'Vacancy deleted.');
     }
 
     public function render(): View
     {
         $institution = auth()->user()->institution()->firstOrFail();
-        $vacancies = $institution->jobVacancies()->with(['region', 'specialization'])->withCount('applications')->latest()->get();
-        $regions = Region::orderBy('name')->get();
-        $specializations = Specialization::orderBy('name')->get();
+        $term = trim($this->search);
+
+        $vacancies = $institution->jobVacancies()
+            ->with(['region:id,name', 'specialization:id,name'])
+            ->withCount('applications')
+            ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
+            ->when($term !== '', fn ($q) => $q->where('title', 'like', '%'.$term.'%'))
+            ->latest()
+            ->paginate(10);
+
+        $regions = CachedTaxonomy::regions();
+        $specializations = CachedTaxonomy::specializations();
 
         return view('livewire.employer.vacancy-manager', compact('institution', 'vacancies', 'regions', 'specializations'));
     }

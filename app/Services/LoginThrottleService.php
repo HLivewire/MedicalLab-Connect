@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LoginAttempt;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -90,6 +91,7 @@ class LoginThrottleService
 
         if ($locked) {
             event(new Lockout($request));
+            Cache::forget('admin_nav_badges');
 
             activity('security')
                 ->withProperties([

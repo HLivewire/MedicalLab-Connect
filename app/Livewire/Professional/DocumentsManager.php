@@ -7,6 +7,7 @@ use App\Enums\VerificationStatus;
 use App\Models\ProfessionalDocument;
 use App\Services\PrivateStorageService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -24,6 +25,35 @@ class DocumentsManager extends Component
     public string $title = '';
 
     public mixed $file = null;
+
+    // Inline Preview Modal state
+    public ?string $previewUrl = null;
+
+    public ?string $previewDownloadUrl = null;
+
+    public string $previewTitle = '';
+
+    public bool $previewIsImage = false;
+
+    public function previewDocument(int $id): void
+    {
+        $profile = auth()->user()->professionalProfile()->firstOrFail();
+        $doc = $profile->documents()->where('id', $id)->firstOrFail();
+        $ext = strtolower(pathinfo($doc->file_path, PATHINFO_EXTENSION));
+
+        $this->previewTitle = $doc->title.' ('.$doc->original_name.')';
+        $this->previewDownloadUrl = route('documents.professional.download', $doc);
+        $this->previewUrl = route('documents.professional.download', ['document' => $doc, 'inline' => 1]);
+        $this->previewIsImage = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
+    }
+
+    public function closePreview(): void
+    {
+        $this->previewUrl = null;
+        $this->previewDownloadUrl = null;
+        $this->previewTitle = '';
+        $this->previewIsImage = false;
+    }
 
     public function upload(PrivateStorageService $storage): void
     {
@@ -49,6 +79,7 @@ class DocumentsManager extends Component
             'verification_status' => VerificationStatus::Pending,
         ]);
 
+        Cache::forget('admin_nav_badges');
         $this->reset(['title', 'file']);
         $this->dispatch('notify', message: 'Document uploaded securely to private storage.');
     }
@@ -65,7 +96,7 @@ class DocumentsManager extends Component
 
     public function render(): View
     {
-        $documents = auth()->user()->professionalProfile()->firstOrFail()->documents()->get();
+        $documents = auth()->user()->professionalProfile()->firstOrFail()->documents()->latest()->get();
 
         return view('livewire.professional.documents-manager', compact('documents'));
     }

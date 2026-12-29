@@ -42,9 +42,19 @@
                                 <td>{{ $user->last_login_at?->diffForHumans() ?? 'Never' }}</td>
                                 <td style="text-align:right">
                                     @if($user->id !== auth()->id())
-                                        <button wire:click="toggleAccountStatus({{ $user->id }})" class="btn sm {{ $user->status === \App\Enums\AccountStatus::Suspended ? '' : 'dng' }}">
-                                            {{ $user->status === \App\Enums\AccountStatus::Suspended ? 'Reactivate' : 'Suspend' }}
-                                        </button>
+                                        <div class="act" style="justify-content:flex-end">
+                                            <x-button size="sm"
+                                                      :variant="$user->status === \App\Enums\AccountStatus::Suspended ? 'primary' : 'soft'"
+                                                      wire:click="toggleAccountStatus({{ $user->id }})"
+                                                      target="toggleAccountStatus({{ $user->id }})">
+                                                {{ $user->status === \App\Enums\AccountStatus::Suspended ? 'Reactivate' : 'Suspend' }}
+                                            </x-button>
+                                            <button type="button"
+                                                    @click="clcConfirm($wire, 'deleteUser', [{{ $user->id }}], { title: 'Delete user account?', text: 'Are you sure you want to delete {{ addslashes($user->name) }}?', confirmText: 'Yes, delete' })"
+                                                    class="btn sm dng">
+                                                Delete
+                                            </button>
+                                        </div>
                                     @endif
                                 </td>
                             </tr>
@@ -75,7 +85,9 @@
                                     <td style="text-align:center">
                                         <input type="checkbox"
                                                @checked($role->hasPermissionTo($perm->name))
-                                               wire:click="toggleRolePermission({{ $role->id }}, '{{ $perm->name }}')">
+                                               @disabled($role->name === 'admin')
+                                               @if($role->name !== 'admin') wire:click="toggleRolePermission({{ $role->id }}, '{{ $perm->name }}')" @endif
+                                               title="{{ $role->name === 'admin' ? 'Core admin permissions are protected' : 'Toggle permission' }}">
                                     </td>
                                 @endforeach
                             </tr>

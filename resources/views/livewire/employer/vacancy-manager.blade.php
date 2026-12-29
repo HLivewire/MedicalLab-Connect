@@ -5,8 +5,13 @@
             <p>Post and manage laboratory job vacancies. All newly posted vacancies require administrator approval before appearing live.</p>
         </div>
         <div class="sp"></div>
+        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search vacancies..." style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 12px;min-width:190px">
+        <select wire:model.live="statusFilter" style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 10px">
+            <option value="">All Statuses</option>
+            @foreach(\App\Enums\JobStatus::cases() as $js)<option value="{{ $js->value }}">{{ $js->label() }}</option>@endforeach
+        </select>
         @if($institution->isVerified())
-            <button wire:click="createNew" class="btn">+ Post New Vacancy</button>
+            <button type="button" wire:click="createNew" class="btn">+ Post New Vacancy</button>
         @else
             <a href="{{ route('employer.institution') }}" class="btn sec">Complete Verification to Post</a>
         @endif
@@ -82,8 +87,13 @@
                             <td><b>{{ $v->applications_count }}</b></td>
                             <td style="text-align:right">
                                 <div class="act" style="justify-content:flex-end">
-                                    <button wire:click="edit({{ $v->id }})" class="btn sm sec">Edit</button>
-                                    <button wire:click="toggleStatus({{ $v->id }})" class="btn sm soft">{{ $v->status === \App\Enums\JobStatus::Open ? 'Close' : 'Reopen' }}</button>
+                                    <button type="button" wire:click="edit({{ $v->id }})" class="btn sm sec">Edit</button>
+                                    <x-button size="sm" variant="soft" wire:click="toggleStatus({{ $v->id }})" target="toggleStatus({{ $v->id }})">{{ $v->status === \App\Enums\JobStatus::Open ? 'Close' : 'Reopen' }}</x-button>
+                                    <button type="button"
+                                            @click="clcConfirm($wire, 'deleteVacancy', [{{ $v->id }}], { title: 'Delete job vacancy?', text: 'Are you sure you want to delete {{ addslashes($v->title) }}?', confirmText: 'Yes, delete' })"
+                                            class="btn sm dng">
+                                        Delete
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -93,5 +103,6 @@
                 </tbody>
             </table>
         </div>
+        <div style="margin-top:14px">{{ $vacancies->links() }}</div>
     </div>
 </div>

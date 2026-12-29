@@ -5,6 +5,7 @@
             <p>Review employer job postings for accuracy, HLPC compliance, and clarity before going live.</p>
         </div>
         <div class="sp"></div>
+        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search title or institution..." style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 12px;min-width:220px">
         <select wire:model.live="filter" style="height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--card);padding:0 10px">
             <option value="">All Approval States</option>
             @foreach(\App\Enums\JobApprovalStatus::cases() as $s)<option value="{{ $s->value }}">{{ $s->label() }}</option>@endforeach
@@ -30,8 +31,13 @@
                             <td style="text-align:right">
                                 <div class="act" style="justify-content:flex-end">
                                     <a href="{{ route('jobs.show', $job->slug) }}" target="_blank" class="btn sm sec">Preview</a>
-                                    <button wire:click="approve({{ $job->id }})" class="btn sm">Approve</button>
-                                    <button wire:click="startReject({{ $job->id }})" class="btn sm dng">Reject</button>
+                                    <x-button size="sm" wire:click="approve({{ $job->id }})" target="approve({{ $job->id }})">Approve</x-button>
+                                    <button type="button" wire:click="startReject({{ $job->id }})" class="btn sm soft">Reject</button>
+                                    <button type="button"
+                                            @click="clcConfirm($wire, 'deleteJob', [{{ $job->id }}], { title: 'Delete job vacancy?', text: 'This will remove {{ addslashes($job->title) }} from the platform.', confirmText: 'Yes, delete' })"
+                                            class="btn sm dng">
+                                        Delete
+                                    </button>
                                 </div>
                             </td>
                         </tr>

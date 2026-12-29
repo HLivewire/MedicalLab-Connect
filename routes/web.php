@@ -13,6 +13,7 @@ use App\Livewire\Admin\InstitutionVerification as AdminInstitutionVerification;
 use App\Livewire\Admin\JobModeration as AdminJobModeration;
 use App\Livewire\Admin\LicenseVerification as AdminLicenseVerification;
 use App\Livewire\Admin\ReportGenerator as AdminReportGenerator;
+use App\Livewire\Admin\SecurityMonitor as AdminSecurityMonitor;
 use App\Livewire\Admin\UserRoleManager as AdminUserRoleManager;
 use App\Livewire\Auth\RegisterFlow;
 use App\Livewire\Employer\ApplicationPipeline as EmployerApplicationPipeline;
@@ -120,6 +121,7 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('/blog', AdminBlogModeration::class)->name('blog');
         Route::get('/complaints', AdminComplaintManager::class)->name('complaints');
         Route::get('/users', AdminUserRoleManager::class)->name('users');
+        Route::get('/security', AdminSecurityMonitor::class)->name('security');
         Route::get('/audit-logs', AdminAuditLogViewer::class)->name('audit');
         Route::get('/reports', AdminReportGenerator::class)->name('reports');
         Route::get('/reports/csv', [ReportExportController::class, 'exportCsv'])->name('reports.csv');

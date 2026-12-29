@@ -14,6 +14,13 @@
         <div class="form-grid">
             <div class="fld"><label>Keyword / Name / Qualification</label><input type="text" wire:model.live.debounce.300ms="search" placeholder="e.g. Hematology, MUHAS, Amina..."></div>
             <div class="fld">
+                <label>Laboratory Cadre</label>
+                <select wire:model.live="cadre">
+                    <option value="">All Cadres</option>
+                    @foreach($cadres as $c)<option value="{{ $c->value }}">{{ $c->label() }}</option>@endforeach
+                </select>
+            </div>
+            <div class="fld">
                 <label>Specialization</label>
                 <select wire:model.live="specializationId">
                     <option value="">All Specializations</option>
@@ -78,9 +85,12 @@
                             <td style="text-align:right">
                                 <div class="act" style="justify-content:flex-end">
                                     <a href="{{ route('professionals.show', $prof->slug) }}" target="_blank" class="btn sm soft">Profile</a>
-                                    <button wire:click="toggleShortlist({{ $prof->id }})" class="btn sm {{ $isSaved ? 'dng' : '' }}">
+                                    <x-button size="sm"
+                                              :variant="$isSaved ? 'danger' : 'primary'"
+                                              wire:click="toggleShortlist({{ $prof->id }})"
+                                              target="toggleShortlist({{ $prof->id }})">
                                         {{ $isSaved ? 'Unshortlist' : 'Shortlist' }}
-                                    </button>
+                                    </x-button>
                                 </div>
                             </td>
                         </tr>

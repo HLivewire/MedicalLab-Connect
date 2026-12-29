@@ -100,15 +100,36 @@
         .dash-logo-img { height: 34px; width: auto; display: block; }
         .dash-logo-img--light { display: var(--ll); }
         .dash-logo-img--dark { display: var(--ld); }
-        /* Clean pagination styling inside Phoenix dashboard */
-        nav[role="navigation"] svg, .pagination svg { width: 15px !important; height: 15px !important; }
-        .pagination { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; gap: 5px; }
-        .pagination .page-link {
-            display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px;
-            padding: 0 10px; border-radius: 7px; border: 1px solid var(--bd); background: var(--card); color: var(--tx); font-size: 12.5px; font-weight: 700;
+        /* Bulletproof Phoenix Dark & Light Pagination Styling (Bootstrap 5 Markup Compatibility) */
+        nav[role="navigation"] svg, .pagination svg { width: 14px !important; height: 14px !important; }
+        nav.d-flex, nav[role="navigation"] {
+            display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px; flex-wrap: wrap;
         }
+        nav[role="navigation"] .d-sm-none { display: none !important; }
+        nav[role="navigation"] .d-none.d-sm-flex {
+            display: flex !important; align-items: center; justify-content: space-between; width: 100%; gap: 14px; flex-wrap: wrap;
+        }
+        nav[role="navigation"] .small.text-muted, nav[role="navigation"] p.small {
+            margin: 0; font-size: 12.5px; color: var(--mut); font-weight: 600;
+        }
+        nav[role="navigation"] .fw-semibold { color: var(--tx); font-weight: 700; }
+        .pagination { display: flex; flex-wrap: wrap; align-items: center; list-style: none; padding: 0; margin: 0; gap: 6px; }
+        .pagination .page-item { list-style: none; margin: 0; }
+        .pagination .page-link {
+            display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px;
+            padding: 0 11px; border-radius: 8px; border: 1px solid var(--bd); background: var(--card); color: var(--tx);
+            font-size: 12.5px; font-weight: 700; text-decoration: none; cursor: pointer;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .pagination .page-link:hover { background: var(--hov); border-color: var(--pri); color: var(--pri); }
         .pagination .page-item.active .page-link { background: var(--pri); border-color: var(--pri); color: #fff; }
-        .pagination .page-item.disabled .page-link { opacity: .45; pointer-events: none; }
+        .pagination .page-item.disabled .page-link { opacity: .4; pointer-events: none; cursor: not-allowed; }
+        @media (max-width: 640px) {
+            nav[role="navigation"] .d-none.d-sm-flex { display: none !important; }
+            nav[role="navigation"] .d-sm-none {
+                display: flex !important; align-items: center; justify-content: space-between; width: 100%;
+            }
+        }
     </style>
     <script>
         try {
